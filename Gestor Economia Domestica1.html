@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Finanzas PRO ESTABLE</title>
+
+<style>
+body {
+    margin:0;
+    font-family:'Segoe UI';
+    background:#111;
+    color:white;
+}
+
+.app {
+    display:flex;
+    height:100vh;
+}
+
+.sidebar {
+    width:220px;
+    background:#0b0b0b;
+    padding:20px;
+}
+
+.sidebar h2 { margin-bottom:20px; }
+
+.sidebar button {
+    display:block;
+    width:100%;
+    margin-bottom:10px;
+    padding:10px;
+    background:none;
+    border:none;
+    color:#aaa;
+    text-align:left;
+    cursor:pointer;
+}
+
+.sidebar button:hover { color:white; }
+
+.main {
+    flex:1;
+    padding:20px;
+    overflow:auto;
+}
+
+.card {
+    background:#1c1c1c;
+    padding:15px;
+    border-radius:10px;
+    margin-bottom:15px;
+}
+
+.grid {
+    display:grid;
+    grid-template-columns:320px 1fr;
+    gap:20px;
+}
+
+input, select {
+    width:100%;
+    padding:10px;
+    margin-top:8px;
+    border-radius:8px;
+    border:none;
+}
+
+.primary {
+    background:#27ae60;
+    color:white;
+    margin-top:10px;
+}
+
+table {
+    width:100%;
+    border-collapse:collapse;
+}
+
+td, th {
+    padding:10px;
+    border-bottom:1px solid #333;
+}
+
+.income { color:#2ecc71; }
+.expense { color:#e74c3c; }
+
+.account-tag {
+    padding:3px 6px;
+    border-radius:6px;
+    font-size:12px;
+}
+
+.cash { background:#27ae60; }
+.bank { background:#3498db; }
+.cardacc { background:#9b59b6; }
+.debt { background:#e74c3c; }
+
+.icon-picker {
+    display:flex;
+    flex-wrap:wrap;
+    gap:5px;
+    margin-top:8px;
+}
+
+.icon {
+    cursor:pointer;
+    padding:5px;
+}
+
+.icon.selected {
+    background:#3498db;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+<div class="sidebar">
+<h2>💰 Finanzas</h2>
+<button onclick="setView('dashboard')">Dashboard</button>
+<button onclick="setView('transactions')">Transacciones</button>
+<button onclick="setView('accounts')">Cuentas</button>
+</div>
+
+<div class="main" id="main"></div>
+
+</div>
+
+<script>
+
+let view = "transactions";
+
+let transactions = JSON.parse(localStorage.getItem("tx")) || [];
+let accounts = JSON.parse(localStorage.getItem("accounts")) || [
+    {id:1,name:"Efectivo",type:"cash",balance:0}
+];
+
+let categories = JSON.parse(localStorage.getItem("categories")) || {
+    ingreso:[{name:"Salario",icon:"💼"}],
+    gasto:[{name:"Alimentación",icon:"🛒"}]
+};
+
+let editingId = null;
+let selectedIcon = null;
+
+const iconsList = ["🍽️","🍺","🛒","🏠","🚗","💻","🎮","👕","👟","🎁","📦","💼","📈","🧑‍💻","⛽","🚌"];
+
+function setView(v){
+    view = v;
+    render();
+}
+
+function saveAll(){
+    localStorage.setItem("tx",JSON.stringify(transactions));
+    localStorage.setItem("accounts",JSON.stringify(accounts));
+    localStorage.setItem("categories",JSON.stringify(categories));
+}
+
+function updateBalances(){
+    accounts.forEach(a=>a.balance=0);
+
+    transactions.forEach(t=>{
+        const acc = accounts.find(a=>a.id===t.account);
+        if(!acc) return;
+
+        if(t.type==="ingreso") acc.balance+=t.amount;
+        else acc.balance-=t.amount;
+    });
+}
+
+function addAccount(){
+    const name = prompt("Nombre cuenta");
+    const type = prompt("Tipo: cash / bank / cardacc / debt");
+
+    if(!name||!type) return;
+
+    accounts.push({
+        id:Date.now(),
+        name,
+        type,
+        balance:0
+    });
+
+    saveAll();
+    render();
+}
+
+function renderIcons(){
+    return iconsList.map(i=>`
+        <span class="icon ${selectedIcon===i?'selected':''}" onclick="selectIcon('${i}')">${i}</span>
+    `).join("");
+}
+
+function selectIcon(i){
+    selectedIcon=i;
+    render();
+}
+
+function addCategory(){
+    const name = document.getElementById("newCategory").value.trim();
+    const type = document.getElementById("type").value;
+
+    if(!name||!selectedIcon) return alert("Completa");
+
+    categories[type].push({name,icon:selectedIcon});
+    saveAll();
+    selectedIcon=null;
+    render();
+}
+
+function saveTransaction(){
+    const t={
+        id:editingId||Date.now(),
+        type:document.getElementById("type").value,
+        amount:parseFloat(document.getElementById("amount").value),
+        category:document.getElementById("category").value,
+        account:parseInt(document.getElementById("account").value),
+        desc:document.getElementById("desc").value,
+        date:document.getElementById("date").value
+    };
+
+    if(!t.amount||!t.date) return alert("Datos inválidos");
+
+    if(editingId){
+        transactions = transactions.map(x=>x.id===editingId?t:x);
+    } else {
+        transactions.push(t);
+    }
+
+    editingId=null;
+
+    updateBalances();
+    saveAll();
+    render();
+}
+
+function editTx(id){
+    editingId=id;
+    setView("transactions");
+}
+
+function deleteTx(id){
+    transactions = transactions.filter(t=>t.id!==id);
+    saveAll();
+    render();
+}
+
+/* ===== RENDER ===== */
+
+function render(){
+
+updateBalances();
+
+if(view==="transactions"){
+
+    let t = transactions.find(x=>x.id===editingId) || {};
+
+    main.innerHTML=`
+    <div class="grid">
+
+    <div class="card">
+
+    <h3>${editingId?"Editar":"Nueva"} Transacción</h3>
+
+    <select id="type">
+        <option ${t.type==="ingreso"?"selected":""}>ingreso</option>
+        <option ${t.type==="gasto"?"selected":""}>gasto</option>
+    </select>
+
+    <input id="amount" value="${t.amount||""}" placeholder="Monto">
+
+    <select id="category">
+        ${(categories[t.type||"ingreso"]).map(c=>`
+            <option ${c.name===t.category?"selected":""}>${c.name}</option>
+        `).join("")}
+    </select>
+
+    <input id="newCategory" placeholder="Nueva categoría">
+    <div class="icon-picker">${renderIcons()}</div>
+    <button onclick="addCategory()">Agregar categoría</button>
+
+    <select id="account">
+        ${accounts.map(a=>`
+            <option value="${a.id}" ${a.id===t.account?"selected":""}>${a.name}</option>
+        `).join("")}
+    </select>
+
+    <input id="date" type="date" value="${t.date||""}">
+    <input id="desc" value="${t.desc||""}" placeholder="Descripción">
+
+    <button class="primary" onclick="saveTransaction()">Guardar</button>
+
+    </div>
+
+    <div class="card">
+
+    <h3>Movimientos</h3>
+
+    <table>
+    <tr>
+    <th>Fecha</th>
+    <th>Cuenta</th>
+    <th>Categoría</th>
+    <th>Descripción</th>
+    <th>Monto</th>
+    <th></th>
+    </tr>
+
+    ${transactions.map(tr=>{
+        const acc=accounts.find(a=>a.id===tr.account);
+        const cat=categories[tr.type].find(c=>c.name===tr.category);
+
+        return `
+        <tr>
+        <td>${tr.date}</td>
+        <td><span class="account-tag ${acc?.type}">${acc?.name || "-"}</span></td>
+        <td>${cat?.icon||"❓"} ${tr.category}</td>
+        <td>${tr.desc || "-"}</td>
+        <td class="${tr.type==="ingreso"?"income":"expense"}">
+            ${tr.type==="ingreso"?"+":"-"}${tr.amount}
+        </td>
+        <td>
+            <button onclick="editTx(${tr.id})">✏️</button>
+            <button onclick="deleteTx(${tr.id})">X</button>
+        </td>
+        </tr>`;
+    }).join("")}
+
+    </table>
+
+    </div>
+
+    </div>
+    `;
+}
+
+}
+
+render();
+
+</script>
+
+</body>
+</html>
